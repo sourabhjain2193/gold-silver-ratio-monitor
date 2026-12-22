@@ -1,0 +1,62 @@
+name: Check Gold/Silver Ratio
+
+on:
+  schedule:
+    # Runs every hour on the hour (UTC). Adjust as needed.
+    - cron: "0 * * * *"
+  workflow_dispatch:
+    inputs:
+      send_test_email:
+        description: "Send a test email immediately (does not change alert state)"
+        type: boolean
+        default: false
+      threshold:
+        description: "Optional alert threshold override (default: 95.0)"
+        type: string
+        default: "95.0"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gold-silver-ratio-monitor
+  cancel-in-progress: false
+
+jobs:
+  check-ratio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check gold/silver ratio
+        env:
+          RATIO_THRESHOLD: ${{ inputs.threshold || '95.0' }}
+          RATIO_RESET_THRESHOLD: "94.0"
+          SEND_TEST_EMAIL: ${{ inputs.send_test_email || 'false' }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+          ALERT_EMAIL_FROM: ${{ secrets.ALERT_EMAIL_FROM }}
+        run: python3 monitor.py
+
+      - name: Persist updated alert state
+        run: |
+          if git diff --quiet state.json; then
+            echo "Alert state unchanged; nothing to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state.json
+          git commit -m "Update gold/silver ratio alert state [skip ci]"
+          git push
