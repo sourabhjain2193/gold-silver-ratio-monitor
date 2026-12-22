@@ -49,14 +49,28 @@ jobs:
           ALERT_EMAIL_FROM: ${{ secrets.ALERT_EMAIL_FROM }}
         run: python3 monitor.py
 
-      - name: Persist updated alert state
+      - name: Persist state or push 45-day keepalive
         run: |
-          if git diff --quiet state.json; then
-            echo "Alert state unchanged; nothing to commit."
-            exit 0
-          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add state.json
-          git commit -m "Update gold/silver ratio alert state [skip ci]"
-          git push
+
+          if ! git diff --quiet state.json; then
+            git add state.json
+            git commit -m "Update gold/silver ratio alert state [skip ci]"
+            git push
+            exit 0
+          fi
+
+          # Prevent GitHub from auto-disabling this scheduled workflow after 60 days of inactivity
+          last_commit_ts="$(git log -1 --format=%ct)"
+          now_ts="$(date -u +%s)"
+          age_seconds=$(( now_ts - last_commit_ts ))
+          keepalive_seconds=$(( 45 * 86400 ))
+
+          if [ "$age_seconds" -ge "$keepalive_seconds" ]; then
+            git commit --allow-empty -m "Keep scheduled workflow active [skip ci]"
+            git push
+            echo "Pushed 45-day keepalive commit (last commit was $(( age_seconds / 86400 )) days ago)."
+          else
+            echo "Alert state unchanged and last commit is $(( age_seconds / 86400 )) days old (< 45); nothing to commit."
+          fi

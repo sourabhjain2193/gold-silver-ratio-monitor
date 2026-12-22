@@ -52,4 +52,4 @@ python3 monitor.py --dry-run
 
 ## Good to know
 - Yahoo Finance futures (`GC=F` / `SI=F`) are free, unofficial, and may be slightly delayed; international USD ratio can also differ slightly from domestic Indian MCX ratios due to duties and taxes.
-- GitHub automatically disables scheduled workflows in repositories with no commit activity for 60 days—re-enable with one click in the **Actions** tab if paused.
+- If no alert state change occurs for 45 days, the workflow automatically pushes an empty keepalive commit (`[skip ci]`) so GitHub does not auto-disable the schedule after 60 days of inactivity.
